@@ -1,0 +1,80 @@
+name: Build llama.cpp
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ master, main ]
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x64-vulkan
+            os: ubuntu-24.04
+            cmake_args: -DGGML_VULKAN=ON -DLLAMA_CURL=OFF
+            artifact_pattern: build/bin/*
+
+          - name: windows-x64-vulkan
+            os: windows-2022
+            cmake_args: -DGGML_VULKAN=ON -DLLAMA_CURL=OFF
+            artifact_pattern: build/bin/Release/*
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout llama.cpp
+        uses: actions/checkout@v4
+        with:
+          repository: ggml-org/llama.cpp
+          # Если нужно собрать конкретный тег/коммит:
+          # ref: b4500
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build ccache libvulkan-dev glslc
+
+      - name: Install Windows dependencies
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install -y ninja ccache vulkan-sdk --no-progress
+
+      - name: Setup ccache
+        uses: hendrikmueller/ccache-action@v1.2
+        with:
+          key: ${{ matrix.name }}
+
+      - name: Configure CMake (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            ${{ matrix.cmake_args }}
+
+      - name: Configure CMake (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+          cmake -B build -G Ninja ^
+            -DCMAKE_BUILD_TYPE=Release ^
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache ^
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache ^
+            ${{ matrix.cmake_args }}
+
+      - name: Build binaries
+        run: cmake --build build --config Release
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: llama-cpp-${{ matrix.name }}
+          path: ${{ matrix.artifact_pattern }}
+          retention-days: 14
