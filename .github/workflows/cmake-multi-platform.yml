@@ -34,7 +34,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            ccache libvulkan-dev glslc
+            ccache libvulkan-dev glslc glslang-tools spirv-headers-dev
 
       - name: Install Windows dependencies
         if: runner.os == 'Windows'
